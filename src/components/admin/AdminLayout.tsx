@@ -79,15 +79,23 @@ export default function AdminLayout({
   }, [pollNotifications]);
 
   const handleMarkRead = async (id: string) => {
-    await adminApi.post(`/notifications/${id}/read`);
-    await pollNotifications();
-    await refreshAdmin();
+    try {
+      await adminApi.post(`/notifications/${id}/read`);
+      await pollNotifications();
+      await refreshAdmin();
+    } catch {
+      // ignore
+    }
   };
 
   const handleMarkAllRead = async () => {
-    await adminApi.post('/notifications/read-all');
-    await pollNotifications();
-    await refreshAdmin();
+    try {
+      await adminApi.post('/notifications/read-all');
+      await pollNotifications();
+      await refreshAdmin();
+    } catch {
+      // ignore
+    }
   };
 
   const handleLogout = async () => {

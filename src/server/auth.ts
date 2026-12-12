@@ -78,15 +78,19 @@ export function createSession(
   return rawToken;
 }
 
+export function clearSessionCookieOnly(req: Request, res: Response, scope: 'user' | 'admin'): void {
+  const cookieName = scope === 'admin' ? ADMIN_COOKIE : USER_COOKIE;
+  const securePart = isHttpsRequest(req) ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax';
+  res.append('Set-Cookie', `${cookieName}=; Path=/; HttpOnly; Max-Age=0${securePart}`);
+}
+
 export function clearSession(req: Request, res: Response, scope: 'user' | 'admin'): void {
   const db = getDb();
   const rawToken = extractToken(req, scope);
   if (rawToken) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ? AND scope = ?').run(hashToken(rawToken), scope);
   }
-  const cookieName = scope === 'admin' ? ADMIN_COOKIE : USER_COOKIE;
-  const securePart = isHttpsRequest(req) ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax';
-  res.append('Set-Cookie', `${cookieName}=; Path=/; HttpOnly; Max-Age=0${securePart}`);
+  clearSessionCookieOnly(req, res, scope);
 }
 
 export function extractToken(req: Request, scope: 'user' | 'admin'): string | null {
@@ -151,6 +155,28 @@ function loadSessionProfile(token: string, scope: 'user' | 'admin'): { sessionId
   return { sessionId: session_id, profile };
 }
 
+export function peekSessionProfile(
+  req: Request,
+  res: Response,
+  scope: 'user' | 'admin'
+): AuthProfile | null {
+  const token = extractToken(req, scope);
+  if (!token) return null;
+  const loaded = loadSessionProfile(token, scope);
+  if (!loaded) {
+    clearSessionCookieOnly(req, res, scope);
+    return null;
+  }
+  const p = loaded.profile;
+  if (p.is_npc === 1 || p.status !== 'active' || (scope === 'admin' && p.role !== 'admin')) {
+    const db = getDb();
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(loaded.sessionId);
+    clearSessionCookieOnly(req, res, scope);
+    return null;
+  }
+  return p;
+}
+
 export function requireUser(req: AuthedRequest, res: Response, next: NextFunction): void {
   const token = extractToken(req, 'user');
   if (!token) {
@@ -159,14 +185,17 @@ export function requireUser(req: AuthedRequest, res: Response, next: NextFunctio
   }
   const loaded = loadSessionProfile(token, 'user');
   if (!loaded) {
+    clearSessionCookieOnly(req, res, 'user');
     res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
     return;
   }
   if (loaded.profile.is_npc === 1) {
+    clearSessionCookieOnly(req, res, 'user');
     res.status(403).json({ error: 'Account access denied.' });
     return;
   }
   if (loaded.profile.status !== 'active') {
+    clearSessionCookieOnly(req, res, 'user');
     res.status(403).json({
       error:
         loaded.profile.status === 'suspended'
@@ -189,12 +218,14 @@ export function requireAdmin(req: AuthedRequest, res: Response, next: NextFuncti
   }
   const loaded = loadSessionProfile(token, 'admin');
   if (!loaded) {
+    clearSessionCookieOnly(req, res, 'admin');
     res.status(401).json({ error: 'Admin session expired or invalid.' });
     return;
   }
   if (loaded.profile.role !== 'admin' || loaded.profile.is_npc === 1 || loaded.profile.status !== 'active') {
     const db = getDb();
     db.prepare('DELETE FROM sessions WHERE id = ?').run(loaded.sessionId);
+    clearSessionCookieOnly(req, res, 'admin');
     res.status(403).json({ error: 'Access denied: Super Admin privileges required.' });
     return;
   }

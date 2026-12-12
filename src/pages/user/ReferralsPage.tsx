@@ -34,6 +34,7 @@ export default function ReferralsPage() {
     void userApi
       .get<ReferralsResponse>('/referrals')
       .then(setData)
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, []);
 

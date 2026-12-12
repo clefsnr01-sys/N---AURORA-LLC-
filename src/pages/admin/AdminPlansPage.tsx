@@ -35,6 +35,8 @@ export default function AdminPlansPage() {
     try {
       const res = await adminApi.get<{ plans: AdminPlanRow[] }>('/plans');
       setPlans(res.plans);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

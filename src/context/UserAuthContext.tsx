@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { setUserToken, userApi } from '@/lib/api';
+import { setUnauthorizedHandlers, setUserToken, userApi } from '@/lib/api';
 
 export interface UserProfile {
   id: string;
@@ -72,36 +72,63 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const clearAuthState = useCallback(() => {
+    setUser(null);
+    setWallet(null);
+    setActiveMembership(null);
+    setUnreadNotifications(0);
+  }, []);
+
   const refreshMe = useCallback(async () => {
     try {
       const data = await userApi.get<{
-        user: UserProfile;
-        wallet: WalletData;
-        activeMembership: ActiveMembership | null;
-        unreadNotifications: number;
-      }>('/auth/me');
+        authenticated: boolean;
+        user: UserProfile | null;
+        wallet?: WalletData | null;
+        activeMembership?: ActiveMembership | null;
+        unreadNotifications?: number;
+      }>('/auth/session');
+
+      if (!data.authenticated || !data.user) {
+        setUserToken(null);
+        clearAuthState();
+        return;
+      }
+
       setUser(data.user);
-      setWallet(data.wallet);
-      setActiveMembership(data.activeMembership);
-      setUnreadNotifications(data.unreadNotifications);
+      setWallet(data.wallet ?? null);
+      setActiveMembership(data.activeMembership ?? null);
+      setUnreadNotifications(data.unreadNotifications ?? 0);
     } catch {
-      setUser(null);
-      setWallet(null);
-      setActiveMembership(null);
-      setUnreadNotifications(0);
+      clearAuthState();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clearAuthState]);
 
   useEffect(() => {
+    setUnauthorizedHandlers({ onUserUnauthorized: clearAuthState });
     void refreshMe();
-  }, [refreshMe]);
+  }, [clearAuthState, refreshMe]);
 
   const login = async (identifier: string, password: string) => {
-    const res = await userApi.post<{ token: string; user: UserProfile }>('/auth/login', { identifier, password });
+    const res = await userApi.post<{
+      token: string;
+      user: UserProfile;
+      wallet?: WalletData;
+      activeMembership?: ActiveMembership | null;
+      unreadNotifications?: number;
+    }>('/auth/login', { identifier, password });
     setUserToken(res.token);
-    await refreshMe();
+    setUser(res.user);
+    if (res.wallet) {
+      setWallet(res.wallet);
+      setActiveMembership(res.activeMembership ?? null);
+      setUnreadNotifications(res.unreadNotifications ?? 0);
+      setLoading(false);
+    } else {
+      await refreshMe();
+    }
   };
 
   const register = async (payload: {
@@ -112,9 +139,23 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
     password: string;
     referralCode?: string;
   }) => {
-    const res = await userApi.post<{ token: string; user: UserProfile }>('/auth/register', payload);
+    const res = await userApi.post<{
+      token: string;
+      user: UserProfile;
+      wallet?: WalletData;
+      activeMembership?: ActiveMembership | null;
+      unreadNotifications?: number;
+    }>('/auth/register', payload);
     setUserToken(res.token);
-    await refreshMe();
+    setUser(res.user);
+    if (res.wallet) {
+      setWallet(res.wallet);
+      setActiveMembership(res.activeMembership ?? null);
+      setUnreadNotifications(res.unreadNotifications ?? 0);
+      setLoading(false);
+    } else {
+      await refreshMe();
+    }
   };
 
   const logout = async () => {

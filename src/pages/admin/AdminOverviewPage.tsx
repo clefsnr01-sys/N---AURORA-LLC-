@@ -103,6 +103,7 @@ export default function AdminOverviewPage() {
     void adminApi
       .get<OverviewResponse>('/overview')
       .then(setData)
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, []);
 

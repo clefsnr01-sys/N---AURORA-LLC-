@@ -63,6 +63,8 @@ export default function AdminReferralsPage() {
       setPayouts(res.payouts);
       setReferrers(res.referrers);
       setRelationships(res.relationships);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

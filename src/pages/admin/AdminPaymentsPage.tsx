@@ -40,6 +40,8 @@ export default function AdminPaymentsPage() {
         `/payments?status=${tab}&q=${encodeURIComponent(q)}`
       );
       setPayments(res.payments);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

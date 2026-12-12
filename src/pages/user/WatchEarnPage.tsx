@@ -44,6 +44,8 @@ export default function WatchEarnPage() {
     try {
       const res = await userApi.get<VideosResponse>('/videos');
       setData(res);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

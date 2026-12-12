@@ -51,6 +51,8 @@ export default function ReferralWalletPage() {
     try {
       const res = await userApi.get<ReferralWalletResponse>('/wallets/referral');
       setData(res);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

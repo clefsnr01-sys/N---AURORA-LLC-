@@ -52,6 +52,8 @@ export default function VideoWalletPage() {
     try {
       const res = await userApi.get<VideoWalletResponse>('/wallets/video');
       setData(res);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

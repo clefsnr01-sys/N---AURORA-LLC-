@@ -39,6 +39,8 @@ export default function AdminWithdrawalsPage() {
         `/withdrawals?status=${statusTab}&source=${sourceFilter}`
       );
       setRows(res.withdrawals);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

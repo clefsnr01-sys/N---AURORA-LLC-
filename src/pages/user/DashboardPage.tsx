@@ -43,6 +43,7 @@ export default function DashboardPage() {
     void userApi
       .get<DashboardResponse>('/dashboard')
       .then(setData)
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, []);
 

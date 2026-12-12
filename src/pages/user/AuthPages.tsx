@@ -179,11 +179,20 @@ export function RegisterPage() {
     setError('');
     setSubmitting(true);
     try {
-      await register({ fullName, username, email, phone, password, referralCode });
+      await register({
+        fullName: fullName.trim(),
+        username: username.trim().toLowerCase(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        password,
+        referralCode: referralCode.trim(),
+      });
       showToast('Account created. Welcome to N-AURORA.', 'success');
       navigate(postAuthTarget, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed.');
+      const msg = err instanceof Error ? err.message : 'Registration failed.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -202,6 +211,7 @@ export function RegisterPage() {
           <input
             type="text"
             required
+            autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Adaeze Okonkwo"
@@ -214,20 +224,26 @@ export function RegisterPage() {
             <input
               type="text"
               required
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
               placeholder="adaeze_ok"
               className="w-full rounded-xl border border-slate-700 bg-[#060B16] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
             />
+            <p className="mt-1 text-[11px] text-slate-500">3–30 chars: letters, numbers, _, ., -</p>
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1">Phone Number</label>
             <input
               type="tel"
               required
+              autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+234 803 000 0000"
+              placeholder="08030000000"
               className="w-full rounded-xl border border-slate-700 bg-[#060B16] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
             />
           </div>
@@ -237,6 +253,9 @@ export function RegisterPage() {
           <input
             type="email"
             required
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
@@ -250,6 +269,7 @@ export function RegisterPage() {
               type={showPw ? 'text' : 'password'}
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Create a strong password"
@@ -269,12 +289,19 @@ export function RegisterPage() {
           <label className="block text-xs font-medium text-slate-300 mb-1">Referral Code (optional)</label>
           <input
             type="text"
+            autoCapitalize="characters"
+            autoCorrect="off"
             value={referralCode}
             onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-            placeholder="8-character code"
+            placeholder="Leave blank if none"
             className="w-full rounded-xl border border-slate-700 bg-[#060B16] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
         </div>
+        {error && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
+            {error}
+          </div>
+        )}
         <button
           type="submit"
           disabled={submitting}

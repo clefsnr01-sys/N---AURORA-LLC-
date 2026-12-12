@@ -28,6 +28,7 @@ export default function LeaderboardPage() {
     void userApi
       .get<LeaderboardResponse>('/leaderboard')
       .then(setData)
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, []);
 

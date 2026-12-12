@@ -29,6 +29,8 @@ export default function AdminAuditLogPage() {
       }>(`/audit-logs?page=${page}`);
       setLogs(res.logs);
       setTotalPages(res.pagination.totalPages);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

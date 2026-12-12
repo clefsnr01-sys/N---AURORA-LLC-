@@ -8,7 +8,7 @@ import {
   runTransaction,
   verifyPassword,
 } from '../db/database.ts';
-import { type AuthedRequest, clearSession, createSession, requireAdmin } from './auth.ts';
+import { type AuthedRequest, clearSession, createSession, peekSessionProfile, requireAdmin } from './auth.ts';
 
 export const adminRouter = Router();
 
@@ -182,6 +182,21 @@ adminRouter.post('/reset-password', (req, res) => {
   });
 
   res.json({ ok: true });
+});
+
+adminRouter.get('/session', (req, res) => {
+  const admin = peekSessionProfile(req, res, 'admin');
+  if (!admin) {
+    res.json({ authenticated: false, admin: null });
+    return;
+  }
+  const db = getDb();
+  const unreadNotifications = (
+    db.prepare("SELECT COUNT(*) as c FROM notifications WHERE recipient_role = 'admin' AND is_read = 0").get() as {
+      c: number;
+    }
+  ).c;
+  res.json({ authenticated: true, admin, unreadNotifications });
 });
 
 adminRouter.get('/me', requireAdmin, (req: AuthedRequest, res) => {

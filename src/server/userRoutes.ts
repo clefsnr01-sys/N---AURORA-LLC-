@@ -12,7 +12,7 @@ import {
   verifyPassword,
   verifyVideoToken,
 } from '../db/database.ts';
-import { type AuthedRequest, clearSession, createSession, requireUser } from './auth.ts';
+import { type AuthedRequest, clearSession, createSession, peekSessionProfile, requireUser } from './auth.ts';
 
 export const userRouter = Router();
 
@@ -135,14 +135,21 @@ userRouter.post('/auth/register', (req, res) => {
   const cleanUsername = (username || '').trim().toLowerCase();
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanPhone = (phone || '').trim();
-  const cleanRef = (referralCode || '').trim().toUpperCase();
+  let cleanRef = (referralCode || '').trim();
+  if (cleanRef.includes('ref=')) {
+    const match = cleanRef.match(/[?&]ref=([A-Za-z0-9_-]+)/i);
+    if (match?.[1]) cleanRef = match[1];
+  }
+  cleanRef = cleanRef.toUpperCase();
 
   if (cleanName.length < 2 || cleanName.length > 100) {
     res.status(400).json({ error: 'Please enter your full name (2–100 characters).' });
     return;
   }
-  if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
-    res.status(400).json({ error: 'Username must be 3–24 characters using letters, numbers, or underscores.' });
+  if (!/^[a-z0-9_.-]{3,30}$/.test(cleanUsername)) {
+    res.status(400).json({
+      error: 'Username must be 3–30 characters using only letters, numbers, underscores, dots, or hyphens (no spaces).',
+    });
     return;
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -164,7 +171,7 @@ userRouter.post('/auth/register', (req, res) => {
       .prepare("SELECT id FROM profiles WHERE UPPER(referral_code) = ? AND is_npc = 0 AND role = 'user' AND status = 'active'")
       .get(cleanRef) as { id: string } | undefined;
     if (!refUser) {
-      res.status(400).json({ error: 'Invalid or inactive referral code.' });
+      res.status(400).json({ error: 'Invalid or inactive referral code. Leave it blank if you do not have one.' });
       return;
     }
     referrerId = refUser.id;
@@ -223,8 +230,15 @@ userRouter.post('/auth/register', (req, res) => {
       FROM profiles WHERE id = ?
     `)
     .get(userId);
+  const wallet = db.prepare('SELECT * FROM wallets WHERE user_id = ?').get(userId);
 
-  res.status(201).json({ token, user: profile });
+  res.status(201).json({
+    token,
+    user: profile,
+    wallet,
+    activeMembership: null,
+    unreadNotifications: 0,
+  });
 });
 
 // User login
@@ -287,7 +301,15 @@ userRouter.post('/auth/login', (req, res) => {
 
   const token = createSession(req, res, row.id, 'user');
   const { password_hash: _ph, is_npc: _npc, ...safeUser } = row;
-  res.json({ token, user: safeUser });
+  const wallet = db.prepare('SELECT * FROM wallets WHERE user_id = ?').get(row.id);
+  const activeMembership = getActiveMembership(row.id) || null;
+  const unreadNotifications = (
+    db
+      .prepare("SELECT COUNT(*) as c FROM notifications WHERE recipient_role = 'user' AND user_id = ? AND is_read = 0")
+      .get(row.id) as { c: number }
+  ).c;
+
+  res.json({ token, user: safeUser, wallet, activeMembership, unreadNotifications });
 });
 
 userRouter.post('/auth/logout', (req, res) => {
@@ -358,6 +380,30 @@ userRouter.post('/auth/reset-password', (req, res) => {
   });
 
   res.json({ ok: true, message: 'Password updated successfully. You may now sign in.' });
+});
+
+userRouter.get('/auth/session', (req, res) => {
+  const user = peekSessionProfile(req, res, 'user');
+  if (!user) {
+    res.json({ authenticated: false, user: null });
+    return;
+  }
+  const db = getDb();
+  const wallet = db.prepare('SELECT * FROM wallets WHERE user_id = ?').get(user.id);
+  const activeMembership = getActiveMembership(user.id) || null;
+  const unreadCount = (
+    db
+      .prepare("SELECT COUNT(*) as c FROM notifications WHERE recipient_role = 'user' AND user_id = ? AND is_read = 0")
+      .get(user.id) as { c: number }
+  ).c;
+
+  res.json({
+    authenticated: true,
+    user,
+    wallet,
+    activeMembership,
+    unreadNotifications: unreadCount,
+  });
 });
 
 userRouter.get('/auth/me', requireUser, (req: AuthedRequest, res) => {

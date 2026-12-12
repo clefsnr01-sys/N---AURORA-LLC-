@@ -1,17 +1,29 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'naurora.db');
+function resolveDataDir(): string {
+  const preferred = path.resolve(process.cwd(), 'data');
+  try {
+    fs.mkdirSync(preferred, { recursive: true });
+    fs.accessSync(preferred, fs.constants.W_OK);
+    return preferred;
+  } catch {
+    const fallback = path.join(os.tmpdir(), 'naurora-data');
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+}
 
 let _db: DatabaseSync | null = null;
 
 export function getDb(): DatabaseSync {
   if (_db) return _db;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
+  const dataDir = resolveDataDir();
+  const dbPath = path.join(dataDir, 'naurora.db');
+  const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   initSchema(db);
@@ -677,6 +689,32 @@ export function seedCatalogAndNpcsIfEmpty(db: DatabaseSync): void {
         insertProfile.run(npcId, displayName, username, email, '', refCode, createdAt, createdAt);
         insertWallet.run(walletId, npcId, videoShare, referralShare, videoShare, referralShare, createdAt);
       }
+    });
+  }
+
+  // Ensure a designated Super Admin exists on fresh deployments (never overwrites an existing admin's password)
+  const adminCount = (db.prepare("SELECT COUNT(*) as c FROM profiles WHERE role = 'admin'").get() as { c: number }).c;
+  if (adminCount === 0) {
+    const adminEmail = (process.env.SUPER_ADMIN_EMAIL || 'superadmin@naurora.ng').trim().toLowerCase();
+    const adminPassword = process.env.SUPER_ADMIN_PASSWORD || 'N-Aurora@SuperAdmin2026';
+    const adminId = crypto.randomUUID();
+    const walletId = crypto.randomUUID();
+    const refCode = generateUniqueReferralCode(db);
+
+    runTransaction(db, () => {
+      db.prepare(`
+        INSERT INTO profiles (
+          id, full_name, username, email, phone, password_hash, role, status,
+          referral_code, referred_by, is_npc, created_at, updated_at
+        ) VALUES (?, 'N-AURORA Super Admin', 'superadmin', ?, '+234 802 590 1567', ?, 'admin', 'active', ?, NULL, 0, ?, ?)
+      `).run(adminId, adminEmail, hashPassword(adminPassword), refCode, now, now);
+
+      db.prepare(`
+        INSERT INTO wallets (
+          id, user_id, available_balance, referral_balance, total_video_earned,
+          total_referral_earned, total_withdrawn, updated_at
+        ) VALUES (?, ?, 0, 0, 0, 0, 0, ?)
+      `).run(walletId, adminId, now);
     });
   }
 }

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { adminApi, setAdminToken } from '@/lib/api';
+import { adminApi, setAdminToken, setUnauthorizedHandlers } from '@/lib/api';
 
 export interface AdminProfile {
   id: string;
@@ -29,25 +29,36 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const clearAdminState = useCallback(() => {
+    setAdmin(null);
+    setUnreadNotifications(0);
+  }, []);
+
   const refreshAdmin = useCallback(async () => {
     try {
-      const data = await adminApi.get<{ admin: AdminProfile; unreadNotifications: number }>('/me');
-      if (data.admin?.role !== 'admin') {
-        throw new Error('Unauthorized');
+      const data = await adminApi.get<{
+        authenticated: boolean;
+        admin: AdminProfile | null;
+        unreadNotifications?: number;
+      }>('/session');
+      if (!data.authenticated || data.admin?.role !== 'admin') {
+        setAdminToken(null);
+        clearAdminState();
+        return;
       }
       setAdmin(data.admin);
-      setUnreadNotifications(data.unreadNotifications);
+      setUnreadNotifications(data.unreadNotifications ?? 0);
     } catch {
-      setAdmin(null);
-      setUnreadNotifications(0);
+      clearAdminState();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clearAdminState]);
 
   useEffect(() => {
+    setUnauthorizedHandlers({ onAdminUnauthorized: clearAdminState });
     void refreshAdmin();
-  }, [refreshAdmin]);
+  }, [clearAdminState, refreshAdmin]);
 
   const login = async (identifier: string, password: string) => {
     const res = await adminApi.post<{ token: string; admin: AdminProfile }>('/login', { identifier, password });

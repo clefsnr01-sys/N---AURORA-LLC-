@@ -43,6 +43,8 @@ export default function AdminTransactionsPage() {
       setRows(res.transactions);
       setTotalPages(res.pagination.totalPages);
       setTotal(res.pagination.total);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }

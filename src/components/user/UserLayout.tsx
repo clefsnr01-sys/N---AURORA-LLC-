@@ -72,15 +72,23 @@ export default function UserLayout({
   }, [notifOpen]);
 
   const handleMarkAllRead = async () => {
-    await userApi.post('/notifications/read-all');
-    await loadNotifications();
-    await refreshMe();
+    try {
+      await userApi.post('/notifications/read-all');
+      await loadNotifications();
+      await refreshMe();
+    } catch {
+      // ignore
+    }
   };
 
   const handleMarkRead = async (id: string) => {
-    await userApi.post(`/notifications/${id}/read`);
-    await loadNotifications();
-    await refreshMe();
+    try {
+      await userApi.post(`/notifications/${id}/read`);
+      await loadNotifications();
+      await refreshMe();
+    } catch {
+      // ignore
+    }
   };
 
   const handleLogout = async () => {

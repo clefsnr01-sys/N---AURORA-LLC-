@@ -80,6 +80,8 @@ export default function MembershipsPage() {
       ]);
       setPlans(plansRes.plans);
       setPayments(payRes.payments);
+    } catch {
+      // handled gracefully via state/auth redirect
     } finally {
       setLoading(false);
     }
